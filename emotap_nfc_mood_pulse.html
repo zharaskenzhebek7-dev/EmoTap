@@ -1,0 +1,1349 @@
+<!DOCTYPE html>
+<html lang="kk">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>EmoTap — NFC Mood &amp; Pulse</title>
+  <!-- Google Fonts: Manrope & Inter (Қазақ кириллицасын толық қолдайды) -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Manrope:wght@600;700;800&display=swap" rel="stylesheet" />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', '-apple-system', 'BlinkMacSystemFont', 'sans-serif'],
+            display: ['Manrope', '-apple-system', 'BlinkMacSystemFont', 'sans-serif'],
+          },
+          colors: {
+            googleBlue: '#2563EB',
+            coralOrange: '#F97316',
+            graphite: '#111827',
+            mutedGray: '#4B5563',
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      color: #111827;
+      background-color: #E2E8F0;
+      margin: 0;
+      min-height: 100dvh;
+      overflow-x: hidden;
+    }
+
+    h1, h2, h3, .font-display {
+      font-family: 'Manrope', -apple-system, BlinkMacSystemFont, sans-serif;
+    }
+
+    /* Горизонталь Нархоз фонының вертикаль экранда баяу сырғуы */
+    .bg-stage {
+      position: fixed;
+      inset: 0;
+      z-index: 0;
+      overflow: hidden;
+      pointer-events: none;
+    }
+
+    @keyframes campusSmoothPan {
+      0% {
+        transform: translate3d(-18%, 0%, 0) scale(1.06);
+      }
+      50% {
+        transform: translate3d(-2%, -1%, 0) scale(1.09);
+      }
+      100% {
+        transform: translate3d(-18%, 0%, 0) scale(1.06);
+      }
+    }
+
+    .campus-bg-photo {
+      position: absolute;
+      top: 0;
+      left: 0;
+      height: 100dvh;
+      width: 190vw;
+      min-width: 1080px;
+      max-width: none;
+      object-fit: cover;
+      object-position: center;
+      animation: campusSmoothPan 34s ease-in-out infinite;
+      will-change: transform;
+    }
+
+    @media (min-width: 768px) {
+      .campus-bg-photo {
+        width: 135vw;
+      }
+    }
+
+    /* Жұмсақ ақшыл шыны жамылғысы — мәтін анық әрі көзге жеңіл оқылуы үшін */
+    .frosted-veil {
+      position: absolute;
+      inset: 0;
+      background: radial-gradient(circle at 50% 42%, rgba(255, 255, 255, 0.65) 0%, rgba(241, 245, 249, 0.84) 100%);
+      backdrop-filter: blur(5px);
+      -webkit-backdrop-filter: blur(5px);
+    }
+
+    /* Негізгі frosted-glass карточка */
+    .surface-card {
+      background: rgba(255, 255, 255, 0.94);
+      backdrop-filter: blur(24px);
+      -webkit-backdrop-filter: blur(24px);
+      border: 1px solid rgba(255, 255, 255, 0.92);
+      box-shadow:
+        0 24px 60px -12px rgba(15, 23, 42, 0.14),
+        0 4px 16px -2px rgba(15, 23, 42, 0.06);
+    }
+
+    /* Смайлик/эмоция батырмалары */
+    .emotion-btn {
+      transition: all 0.22s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+
+    .emotion-btn:hover {
+      transform: translateY(-2px);
+      border-color: rgba(37, 99, 235, 0.4);
+      background-color: #FFFFFF;
+      box-shadow: 0 10px 24px -6px rgba(37, 99, 235, 0.12);
+    }
+
+    .emotion-btn:active {
+      transform: scale(0.98);
+    }
+
+    .emotion-btn.is-selected {
+      border-color: #2563EB;
+      background: linear-gradient(180deg, rgba(37, 99, 235, 0.08) 0%, rgba(255, 255, 255, 0.98) 100%);
+      box-shadow: 0 10px 24px -6px rgba(37, 99, 235, 0.18);
+    }
+
+    .emotion-btn.is-selected[data-tone="warm"] {
+      border-color: #F97316;
+      background: linear-gradient(180deg, rgba(249, 115, 22, 0.09) 0%, rgba(255, 255, 255, 0.98) 100%);
+      box-shadow: 0 10px 24px -6px rgba(249, 115, 22, 0.20);
+    }
+
+    /* Беттердің жұмсақ ашылу анимациясы */
+    @keyframes gentleStepFade {
+      from {
+        opacity: 0;
+        transform: translateY(10px);
+      }
+      to {
+        opacity: 1;
+        transform: translateY(0);
+      }
+    }
+
+    .step-animate {
+      animation: gentleStepFade 0.36s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    }
+
+    /* Кіріспе логотип анимациясы (2.5 секунд) */
+    @keyframes splashLogoBreath {
+      0% {
+        opacity: 0;
+        transform: scale(0.95);
+      }
+      22% {
+        opacity: 1;
+        transform: scale(1);
+      }
+      82% {
+        opacity: 1;
+        transform: scale(1);
+      }
+      100% {
+        opacity: 0;
+        transform: scale(1.02);
+      }
+    }
+
+    .splash-logo-wrap {
+      animation: splashLogoBreath 2.5s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+
+    /* Жылдам таңдау пиллдері */
+    .quick-pill {
+      transition: all 0.18s ease;
+    }
+
+    .quick-pill.active {
+      background-color: #111827;
+      color: #FFFFFF;
+      border-color: #111827;
+    }
+  </style>
+</head>
+<body class="flex flex-col justify-between min-h-dvh antialiased selection:bg-blue-100 selection:text-blue-900">
+
+  <!-- 1. БАЯУ ҚОЗҒАЛАТЫН ГОРИЗОНТАЛЬ КАМПУС ФОНЫ -->
+  <div class="bg-stage" aria-hidden="true">
+    <img
+      id="campus-bg-photo"
+      src="GEM_PHOTO_72010D22-3D76-4E46-9EFA-0E6CDCB1CAEF_L0_001_C1B2E387-32CD-4D52-8849-6971FF3B32F4_IMG_5814.jpeg"
+      onerror="this.onerror=null; this.src='GEM_PHOTO_1804E14E-0F32-4045-97FE-61ECC6F46492_L0_001_93481A4B-105E-4ECC-ADF1-9DED28EE82D2_IMG_5803.jpeg';"
+      alt="Narxoz Университеті"
+      class="campus-bg-photo"
+    />
+    <div class="frosted-veil"></div>
+  </div>
+
+  <!-- 2. 2.5 СЕКУНДТЫҚ КІРІСПЕ ЛОГОТИП ЭКРАНЫ -->
+  <div
+    id="splash-screen"
+    class="fixed inset-0 z-50 flex flex-col items-center justify-center bg-white/95 backdrop-blur-xl px-6 transition-opacity duration-500"
+  >
+    <div class="splash-logo-wrap flex flex-col items-center text-center">
+      <div class="w-28 h-28 rounded-[30px] bg-white shadow-xl border border-slate-100 flex items-center justify-center mb-4 p-3">
+        <svg width="72" height="72" viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <path d="M18 19C26 12.5 38 12.5 46 19" stroke="#2563EB" stroke-width="5" stroke-linecap="round"/>
+          <path d="M23.5 26C28.5 22 35.5 22 40.5 26" stroke="#2563EB" stroke-width="5" stroke-linecap="round"/>
+          <circle cx="32" cy="33.5" r="3.4" fill="#2563EB"/>
+          <path d="M17.5 39C21.5 48 28 51.5 32 51.5C36 51.5 42.5 48 46.5 39" stroke="#F97316" stroke-width="5.2" stroke-linecap="round"/>
+        </svg>
+      </div>
+      <div class="font-display font-extrabold text-4xl tracking-tight text-graphite">
+        Emo<span class="text-googleBlue">Tap</span>
+      </div>
+      <div class="text-xs font-semibold tracking-[0.22em] uppercase text-slate-500 mt-1.5">
+        NFC MOOD &amp; PULSE
+      </div>
+    </div>
+  </div>
+
+  <!-- 3. ЖОҒАРҒЫ ЖИНАҚЫ БАСҚАРУ ПАНЕЛІ -->
+  <header class="relative z-20 w-full max-w-[490px] mx-auto px-4 pt-4 flex items-center justify-between gap-2">
+    <div class="inline-flex items-center gap-2 px-3.5 py-2 rounded-full bg-white/90 backdrop-blur-md border border-white shadow-xs text-xs sm:text-sm font-semibold text-graphite">
+      <span class="w-2.5 h-2.5 rounded-full bg-googleBlue animate-pulse"></span>
+      <span>Narxoz • NFC нүктесі</span>
+    </div>
+  </header>
+
+  <!-- 4. НЕГІЗГІ ОРТАЛЫҚ КАРТОЧКА -->
+  <main class="relative z-10 w-full max-w-[490px] mx-auto px-4 my-auto py-5">
+    <div class="surface-card rounded-[32px] p-6 sm:p-8 transition-all duration-300">
+
+      <!-- Карточка ішіндегі логотип және қадам көрсеткіші -->
+      <div class="flex items-center justify-between mb-6">
+        <div class="flex items-center gap-2.5">
+          <div class="w-10 h-10 rounded-2xl bg-white shadow-xs border border-slate-100 flex items-center justify-center">
+            <svg width="24" height="24" viewBox="0 0 28 28" fill="none" xmlns="http://www.w3.org/2000/svg">
+              <path d="M8.5 7.5C11.8 4.8 16.2 4.8 19.5 7.5" stroke="#2563EB" stroke-width="2.4" stroke-linecap="round"/>
+              <path d="M11 10.5C12.8 9.1 15.2 9.1 17 10.5" stroke="#2563EB" stroke-width="2.4" stroke-linecap="round"/>
+              <path d="M7.5 16.5C9.2 20.5 12.2 22 14 22C15.8 22 18.8 20.5 20.5 16.5" stroke="#F97316" stroke-width="2.6" stroke-linecap="round"/>
+              <circle cx="14" cy="14.5" r="1.6" fill="#2563EB"/>
+            </svg>
+          </div>
+          <span class="font-display font-extrabold text-xl sm:text-2xl tracking-tight text-graphite">
+            Emo<span class="text-googleBlue">Tap</span>
+          </span>
+        </div>
+
+        <div
+          id="step-pill"
+          class="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-blue-50 border border-blue-100 text-googleBlue font-display font-bold text-xs sm:text-sm"
+        >
+          1 / 7 қадам
+        </div>
+      </div>
+
+      <!-- Прогресс жолағы -->
+      <div id="progress-track" class="w-full h-1.5 rounded-full bg-slate-100 overflow-hidden mb-6">
+        <div
+          id="progress-fill"
+          class="h-full rounded-full bg-googleBlue transition-all duration-300"
+          style="width: 14.28%;"
+        ></div>
+      </div>
+
+      <!-- =======================================================
+           СҰРАҚТАР ЭКРАНЫ (1–7 ҚАДАМ, ӘР БЕТТЕ БІР ҒАНА СҰРАҚ)
+      ======================================================== -->
+      <section id="wizard-stage" class="step-animate space-y-6">
+        <div class="space-y-2">
+          <div class="flex items-center justify-between gap-2">
+            <span id="question-tag" class="text-xs sm:text-sm font-bold text-googleBlue">
+              Күнделікті эмоция
+            </span>
+            <span id="optional-badge" class="hidden text-xs font-bold px-2.5 py-0.5 rounded-full bg-orange-50 text-coralOrange border border-orange-200/70">
+              Міндетті емес
+            </span>
+          </div>
+
+          <h1
+            id="question-title"
+            class="font-display font-extrabold text-[24px] sm:text-[28px] text-graphite leading-[1.22] tracking-tight"
+          >
+            Бүгінгі көңіл-күйіңіз қалай?
+          </h1>
+          <p id="question-subtitle" class="text-[15px] sm:text-base text-mutedGray leading-relaxed">
+            Бір түрту арқылы қазіргі күйіңізді белгілеңіз
+          </p>
+        </div>
+
+        <!-- 5 Ірі, тактильді эмоция батырмасы (1–6 қадамдар) -->
+        <div id="emotion-options-list" class="space-y-2.5">
+          <!-- 5: Керемет! -->
+          <button
+            type="button"
+            data-score="5"
+            data-label="Керемет!"
+            data-emoji="🤩"
+            data-tone="warm"
+            class="emotion-btn w-full px-4 py-3.5 rounded-2xl bg-white border border-slate-200/90 flex items-center justify-between text-left cursor-pointer"
+          >
+            <div class="flex items-center gap-3.5">
+              <span class="w-11 h-11 rounded-xl bg-orange-50 text-2xl flex items-center justify-center shrink-0">🤩</span>
+              <span class="font-display font-bold text-[17px] sm:text-[18px] text-graphite">Керемет!</span>
+            </div>
+            <span class="text-xs font-bold text-coralOrange">5 / 5</span>
+          </button>
+
+          <!-- 4: Жақсы -->
+          <button
+            type="button"
+            data-score="4"
+            data-label="Жақсы"
+            data-emoji="🙂"
+            data-tone="warm"
+            class="emotion-btn w-full px-4 py-3.5 rounded-2xl bg-white border border-slate-200/90 flex items-center justify-between text-left cursor-pointer"
+          >
+            <div class="flex items-center gap-3.5">
+              <span class="w-11 h-11 rounded-xl bg-orange-50/70 text-2xl flex items-center justify-center shrink-0">🙂</span>
+              <span class="font-display font-bold text-[17px] sm:text-[18px] text-graphite">Жақсы</span>
+            </div>
+            <span class="text-xs font-bold text-coralOrange">4 / 5</span>
+          </button>
+
+          <!-- 3: Қалыпты -->
+          <button
+            type="button"
+            data-score="3"
+            data-label="Қалыпты"
+            data-emoji="😐"
+            data-tone="blue"
+            class="emotion-btn w-full px-4 py-3.5 rounded-2xl bg-white border border-slate-200/90 flex items-center justify-between text-left cursor-pointer"
+          >
+            <div class="flex items-center gap-3.5">
+              <span class="w-11 h-11 rounded-xl bg-blue-50 text-2xl flex items-center justify-center shrink-0">😐</span>
+              <span class="font-display font-bold text-[17px] sm:text-[18px] text-graphite">Қалыпты</span>
+            </div>
+            <span class="text-xs font-bold text-googleBlue">3 / 5</span>
+          </button>
+
+          <!-- 2: Сәл шаршадым -->
+          <button
+            type="button"
+            data-score="2"
+            data-label="Сәл шаршадым"
+            data-emoji="😕"
+            data-tone="blue"
+            class="emotion-btn w-full px-4 py-3.5 rounded-2xl bg-white border border-slate-200/90 flex items-center justify-between text-left cursor-pointer"
+          >
+            <div class="flex items-center gap-3.5">
+              <span class="w-11 h-11 rounded-xl bg-slate-100 text-2xl flex items-center justify-center shrink-0">😕</span>
+              <span class="font-display font-bold text-[17px] sm:text-[18px] text-graphite">Сәл шаршадым</span>
+            </div>
+            <span class="text-xs font-bold text-slate-500">2 / 5</span>
+          </button>
+
+          <!-- 1: Өте нашар -->
+          <button
+            type="button"
+            data-score="1"
+            data-label="Өте нашар"
+            data-emoji="😞"
+            data-tone="blue"
+            class="emotion-btn w-full px-4 py-3.5 rounded-2xl bg-white border border-slate-200/90 flex items-center justify-between text-left cursor-pointer"
+          >
+            <div class="flex items-center gap-3.5">
+              <span class="w-11 h-11 rounded-xl bg-slate-100 text-2xl flex items-center justify-center shrink-0">😞</span>
+              <span class="font-display font-bold text-[17px] sm:text-[18px] text-graphite">Өте нашар</span>
+            </div>
+            <span class="text-xs font-bold text-slate-500">1 / 5</span>
+          </button>
+        </div>
+
+        <!-- 7-қадам: Міндетті емес өзгеріс және пікір алаңы -->
+        <div id="optional-feedback-area" class="hidden space-y-4">
+          <div class="flex flex-wrap gap-2" id="quick-pills-group">
+            <button type="button" data-pill="Спорт зал кезегі" class="quick-pill px-3.5 py-2 rounded-full bg-white border border-slate-200 text-xs sm:text-sm font-semibold text-graphite hover:border-slate-400 cursor-pointer">
+              Спорт зал кезегі
+            </button>
+            <button type="button" data-pill="Асхана мәзірі" class="quick-pill px-3.5 py-2 rounded-full bg-white border border-slate-200 text-xs sm:text-sm font-semibold text-graphite hover:border-slate-400 cursor-pointer">
+              Асхана мәзірі
+            </button>
+            <button type="button" data-pill="Кітапхана орны" class="quick-pill px-3.5 py-2 rounded-full bg-white border border-slate-200 text-xs sm:text-sm font-semibold text-graphite hover:border-slate-400 cursor-pointer">
+              Кітапхана орны
+            </button>
+            <button type="button" data-pill="Wi-Fi / Розетка" class="quick-pill px-3.5 py-2 rounded-full bg-white border border-slate-200 text-xs sm:text-sm font-semibold text-graphite hover:border-slate-400 cursor-pointer">
+              Wi-Fi / Розетка
+            </button>
+            <button type="button" data-pill="Қызмет көрсету" class="quick-pill px-3.5 py-2 rounded-full bg-white border border-slate-200 text-xs sm:text-sm font-semibold text-graphite hover:border-slate-400 cursor-pointer">
+              Қызмет көрсету
+            </button>
+          </div>
+
+          <div>
+            <textarea
+              id="custom-feedback-input"
+              rows="3"
+              maxlength="300"
+              placeholder="Мысалы: Спорт зал кешкісін толып қалады немесе асханада кезек көп..."
+              class="w-full px-4 py-3.5 rounded-2xl bg-white border border-slate-200 text-[15px] sm:text-base text-graphite placeholder:text-slate-400 focus:outline-none focus:border-googleBlue focus:ring-2 focus:ring-blue-500/15 transition-all resize-none"
+            ></textarea>
+          </div>
+
+          <div class="flex items-center gap-2.5 pt-1">
+            <button
+              type="button"
+              id="submit-results-btn"
+              class="flex-1 py-4 px-5 rounded-2xl bg-googleBlue hover:bg-blue-700 text-white font-display font-bold text-[15px] sm:text-base shadow-md shadow-blue-600/20 transition-all cursor-pointer"
+            >
+              Нәтижені көру
+            </button>
+            <button
+              type="button"
+              id="skip-optional-btn"
+              class="py-4 px-4 rounded-2xl bg-slate-100 hover:bg-slate-200 text-graphite font-semibold text-sm sm:text-[15px] transition-all cursor-pointer"
+            >
+              Өткізіп жіберу
+            </button>
+          </div>
+        </div>
+
+        <!-- Төменгі навигация ("Артқа" / "Нәтижеге қайту") -->
+        <div id="step-nav-row" class="flex items-center justify-between pt-2">
+          <button
+            type="button"
+            id="prev-step-btn"
+            class="hidden inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-graphite font-semibold text-sm transition-all cursor-pointer"
+          >
+            <span>←</span>
+            <span>Артқа</span>
+          </button>
+
+          <button
+            type="button"
+            id="return-to-results-btn"
+            class="hidden ml-auto inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-blue-50 hover:bg-blue-100 text-googleBlue font-display font-bold text-sm transition-all cursor-pointer"
+          >
+            <span>Нәтижеге қайту</span>
+            <span>→</span>
+          </button>
+        </div>
+      </section>
+
+      <!-- =======================================================
+           8-ҚАДАМ: НӘТИЖЕЛЕР, ӨЗГЕРТУ ЖӘНЕ AI СЕРВИС КӨМЕКШІСІ
+      ======================================================== -->
+      <section id="results-stage" class="hidden step-animate space-y-5">
+        <div class="space-y-1">
+          <span class="text-xs sm:text-sm font-bold text-googleBlue">Бағалау қорытындысы</span>
+          <h2 class="font-display font-extrabold text-[24px] sm:text-[26px] text-graphite leading-tight">
+            Бүгінгі және жалпы көрсеткіш
+          </h2>
+        </div>
+
+        <!-- Бүгінгі орташа және Жалпы орташа баға -->
+        <div class="grid grid-cols-2 gap-3">
+          <div class="p-4 rounded-2xl bg-blue-50/80 border border-blue-100">
+            <div class="text-xs sm:text-sm font-semibold text-slate-600">Бүгінгі орташа</div>
+            <div class="flex items-baseline gap-1.5 mt-1">
+              <span id="today-avg-score" class="font-display font-extrabold text-3xl text-googleBlue">4.3</span>
+              <span class="text-sm font-bold text-slate-500">/ 5.0</span>
+            </div>
+            <div id="today-count-text" class="text-xs font-medium text-slate-500 mt-1">Бүгін 1 баға</div>
+          </div>
+
+          <div class="p-4 rounded-2xl bg-orange-50/80 border border-orange-100">
+            <div class="text-xs sm:text-sm font-semibold text-slate-600">Жалпы орташа</div>
+            <div class="flex items-baseline gap-1.5 mt-1">
+              <span id="overall-avg-score" class="font-display font-extrabold text-3xl text-coralOrange">4.2</span>
+              <span class="text-sm font-bold text-slate-500">/ 5.0</span>
+            </div>
+            <div id="overall-count-text" class="text-xs font-medium text-slate-500 mt-1">Барлығы 5 баға</div>
+          </div>
+        </div>
+
+        <!-- Пайдалы AI Сервис Көмекшісі (Студентке қолайлы уақыт пен кеңес) -->
+        <div class="p-5 rounded-3xl bg-gradient-to-br from-blue-50/90 via-white to-orange-50/70 border border-blue-200/70 space-y-3">
+          <div class="flex items-center justify-between gap-2">
+            <div class="inline-flex items-center gap-2">
+              <span class="w-7 h-7 rounded-xl bg-googleBlue text-white flex items-center justify-center text-sm font-bold">✦</span>
+              <span class="font-display font-extrabold text-sm sm:text-base text-graphite">AI Сервис Көмекшісі</span>
+            </div>
+            <div class="flex items-center gap-1.5">
+              <span id="ai-focus-pill" class="px-2.5 py-1 rounded-full bg-white border border-slate-200 text-xs font-bold text-googleBlue">
+                Жеке кеңес
+              </span>
+              <button
+                type="button"
+                id="refresh-ai-tip-btn"
+                title="Басқа кеңес нұсқасын көру"
+                class="w-7 h-7 rounded-full bg-white hover:bg-blue-50 border border-slate-200 text-slate-600 hover:text-googleBlue flex items-center justify-center text-xs font-bold transition-all cursor-pointer"
+              >
+                ↻
+              </button>
+            </div>
+          </div>
+
+          <h3 id="ai-advice-title" class="font-display font-bold text-[17px] sm:text-[18px] text-graphite leading-snug">
+            Спорт залына баруға ең қолайлы уақыт
+          </h3>
+
+          <p id="ai-advice-body" class="text-[15px] sm:text-base text-slate-700 leading-relaxed">
+            Кеңес дайындалуда...
+          </p>
+
+          <!-- Әр санаттың нақты бағасына (1-5) арналған жеке сервис карталары -->
+          <div id="ai-category-cards" class="space-y-2 pt-1"></div>
+        </div>
+            <span id="ai-focus-pill" class="px-2.5 py-1 rounded-full bg-white border border-slate-200 text-xs font-bold text-googleBlue">
+              Жеке кеңес
+            </span>
+          </div>
+
+          <h3 id="ai-advice-title" class="font-display font-bold text-[17px] sm:text-[18px] text-graphite leading-snug">
+            Спорт залына баруға ең қолайлы уақыт
+          </h3>
+
+          <p id="ai-advice-body" class="text-[15px] sm:text-base text-slate-700 leading-relaxed">
+            Кеңес дайындалуда...
+          </p>
+        </div>
+
+        <!-- Барлық 6 сұрақтың тізімі + әрқайсысын "Өзгерту" батырмасы -->
+        <div class="space-y-2">
+          <div class="text-xs sm:text-sm font-bold text-slate-600">
+            Сіздің бағаларыңыз (кез келгенін өзгерте аласыз):
+          </div>
+          <div id="category-breakdown-list" class="space-y-2"></div>
+        </div>
+
+        <!-- Жаңа бағалау батырмасы -->
+        <div class="pt-1">
+          <button
+            type="button"
+            id="restart-checkin-btn"
+            class="w-full py-4 px-5 rounded-2xl bg-graphite hover:bg-slate-800 text-white font-display font-bold text-[15px] sm:text-base transition-all cursor-pointer"
+          >
+            Қайта бағалау
+          </button>
+        </div>
+      </section>
+
+    </div>
+  </main>
+
+  <!-- 5. ЖИНАҚЫ ФУТЕР -->
+  <footer class="relative z-10 w-full text-center pb-4 px-4">
+    <p class="inline-block px-4 py-1.5 rounded-full bg-white/85 backdrop-blur-md text-xs font-medium text-graphite/85 border border-white">
+      EmoTap • Жоба авторы: <span class="font-bold text-graphite">Аубакир Жарас</span>
+    </p>
+  </footer>
+
+  <script>
+    (function () {
+      const STORAGE_KEY = "emotap_narxoz_clean_v4";
+      const todayKey = new Date().toISOString().slice(0, 10);
+
+      // 7 қадамды сұрақтар тізбегі (әр экранда 1 сұрақ)
+      const QUESTIONS = [
+        {
+          id: "emotion",
+          tag: "1-сұрақ · Көңіл-күй",
+          title: "Бүгінгі көңіл-күйіңіз қалай?",
+          subtitle: "Бір түрту арқылы қазіргі күйіңізді белгілеңіз",
+          isOptional: false
+        },
+        {
+          id: "people",
+          tag: "2-сұрақ · Орта",
+          title: "Адамдармен қарым-қатынасыңыз қалай болды?",
+          subtitle: "Айналаңыздағы студенттермен және ортамен байланыс қалай өтті?",
+          isOptional: false
+        },
+        {
+          id: "staff",
+          tag: "3-сұрақ · Қызметкерлер",
+          title: "Қызметкерлермен қарым-қатынас қалай болды?",
+          subtitle: "Әкімшілік пен қызметкерлердің қолдауы мен сыпайылығы қандай болды?",
+          isOptional: false
+        },
+        {
+          id: "food",
+          tag: "4-сұрақ · Асхана",
+          title: "Асханадағы тамақ ұнады ма?",
+          subtitle: "Тағамның сапасы, дәмі және қызмет көрсету жылдамдығы қалай болды?",
+          isOptional: false
+        },
+        {
+          id: "gym",
+          tag: "5-сұрақ · Спорт залы",
+          title: "Спорт залы ұнады ма?",
+          subtitle: "Жаттығу залының кеңістігі, бос орындар мен құралдар қалай болды?",
+          isOptional: false
+        },
+        {
+          id: "library",
+          tag: "6-сұрақ · Кітапхана",
+          title: "Кітапхана ұнады ма?",
+          subtitle: "Оқуға арналған тыныштық, орындар мен жайлылық қандай болды?",
+          isOptional: false
+        },
+        {
+          id: "feedback",
+          tag: "7-қадам · Ұсыныс",
+          title: "Нені өзгерткіңіз немесе жақсартқыңыз келеді?",
+          subtitle: "Қаласаңыз жазыңыз немесе бірден нәтижені көріңіз — бұл міндетті емес",
+          isOptional: true
+        }
+      ];
+
+      const EMOJI_META = {
+        5: { emoji: "🤩", label: "Керемет!" },
+        4: { emoji: "🙂", label: "Жақсы" },
+        3: { emoji: "😐", label: "Қалыпты" },
+        2: { emoji: "😕", label: "Сәл шаршадым" },
+        1: { emoji: "😞", label: "Өте нашар" }
+      };
+
+      const SEED_HISTORY = [
+        { id: "s1", date: todayKey, avg: 4.3, scores: { emotion: 4, people: 5, staff: 4, food: 4, gym: 4, library: 5 } },
+        { id: "s2", date: todayKey, avg: 4.0, scores: { emotion: 4, people: 4, staff: 4, food: 3, gym: 4, library: 5 } },
+        { id: "s3", date: "2026-12-09", avg: 4.4, scores: { emotion: 5, people: 4, staff: 4, food: 4, gym: 4, library: 5 } },
+        { id: "s4", date: "2026-12-08", avg: 4.1, scores: { emotion: 4, people: 4, staff: 4, food: 4, gym: 3, library: 5 } }
+      ];
+
+      let historyRecords = loadHistory();
+      let currentStep = 0;
+      let isEditingFromResults = false;
+      let currentSubmissionId = null;
+      let tipVariantIndex = 0;
+      // Әр санат пен 1–5 аралығындағы әрбір бағаға арналған нақты сервис кеңестері базасы
+      const CATEGORY_SERVICE_MATRIX = {
+        emotion: {
+          name: "Көңіл-күй",
+          1: [
+            { badge: "1/5 · Шұғыл демалыс", text: "Бүгін өзіңізге артық жүктеме салмаңыз: 2-қабаттағы тыныш демалыс бұрышында 20 минут үзіліс жасап, ыстық шай ішіңіз. Қаласаңыз студенттік психологиялық қолдау кабинеті (204-бөлме) алдын ала жазылусыз қабылдайды." },
+            { badge: "1/5 · Жеңіл ырғақ", text: "Күрделі тапсырмаларды ертеңге шегеріп, тек ең басты 1 істі ғана орындаңыз. Кампус ауласындағы жасыл скверде 10 минут таза ауада серуендеу зейінді қалпына келтіруге көмектеседі." }
+          ],
+          2: [
+            { badge: "2/5 · Қуатты қалпына келтіру", text: "Шаршау сезілсе, атриумдағы жұмсақ креслолар аймағында 15 минут көз демалтып, 1-қабаттағы кофе-бұрыштан лимонды шай немесе смузи алыңыз." },
+            { badge: "2/5 · Қысқа үзіліс", text: "Сабақтар арасындағы 15 минутты экрансыз өткізіңіз. Кітапхананың терезе жанындағы ашық аймағында табиғи жарықта отыру шаршауды азайтады." }
+          ],
+          3: [
+            { badge: "3/5 · Ырғақты көтеру", text: "Күніңіз қалыпты өтуде — оны одан әрі қызықты ету үшін түстен кейін 16:00-де өтетін ашық пікірталас клубына немесе коворкингтегі үстел ойындары аймағына бас сұғып көріңіз." },
+            { badge: "3/5 · Жаңа серпін", text: "Әдеттегі оқу орныңызды ауыстырып, 3-қабаттағы панорамалық терезе жанындағы үстелдерге отырып көріңіз — жаңа орта өнімділікті арттырады." }
+          ],
+          4: [
+            { badge: "4/5 · Жақсы қарқын", text: "Көңіл-күйіңіз жақсы! Осы сергектікті пайдаланып, апталық күрделі тапсырмаларды сағат 15:00-ге дейін аяқтап, кешкі уақытты достарыңызға арнаңыз." },
+            { badge: "4/5 · Тиімді уақыт", text: "Жақсы көңіл-күймен топтық жобаларды талқылау өте жеңіл өтеді: коворкингтегі шағын келіссөз бөлмелерін 1 сағатқа тегін брондауға болады." }
+          ],
+          5: [
+            { badge: "5/5 · Жоғары энергия", text: "Керемет көңіл-күй! Бүгін жаңа бастамаларға, студенттік клубтардың жобаларына қосылуға және курстастарыңызға көмектесуге ең сәтті күн." },
+            { badge: "5/5 · Көшбасшылық ырғақ", text: "Осындай тамаша энергиямен кешкі 18:00-дегі кампус іс-шараларына немесе еріктілер бастамасына қатысып, жаңа таныстар таба аласыз." }
+          ]
+        },
+        people: {
+          name: "Адамдармен қарым-қатынас",
+          1: [
+            { badge: "1/5 · Жеке тыныш аймақ", text: "Адам көп ортадан шаршасаңыз, кітапхананың 2-қабатындағы жеке оқу кабинкаларын таңдаңыз — онда ешкім мазаламайды және толық тыныштық сақталады." },
+            { badge: "1/5 · Оңаша дайындық", text: "Шулы дәліздерден алшақ болу үшін 4-қабаттағы оқу залының сол қанатына барыңыз, ол жерде әдетте адам саны өте аз." }
+          ],
+          2: [
+            { badge: "2/5 · Жайлы орта таңдау", text: "Қарым-қатынаста ыңғайсыздық болса, тек жақын 1–2 досыңызбен шағын үстелдерде кездескен тиімді. Атриумның бүйірлік аймағы тыныш әңгімеге қолайлы." },
+            { badge: "2/5 · Өз қарқыныңыз", text: "Топтық талқылауларды онлайн форматқа немесе қысқа 15 минуттық кездесуге ауыстырып, өзіңізге жайлы шекара сақтаңыз." }
+          ],
+          3: [
+            { badge: "3/5 · Ортақ қызығушылық", text: "Жаңа ортамен тез тіл табысу үшін қызығушылық клубтарының (IT, дебат, кітап клубы) апталық кездесулеріне қатысып көріңіз — онда ашық әрі достық атмосфера қалыптасқан." },
+            { badge: "3/5 · Бірлескен оқу", text: "Коворкингтегі ортақ жоба үстелдерінде отыру курстастармен табиғи түрде танысуға және оқу материалдарымен алмасуға көмектеседі." }
+          ],
+          4: [
+            { badge: "4/5 · Жақсы байланыс", text: "Айналаңыздағы ортамен байланысыңыз жақсы! Бүгін топтық жобалар бойынша идея алмасуға және ортақ жоспар құруға өте қолайлы уақыт." },
+            { badge: "4/5 · Достық атмосфера", text: "Достарыңызбен бірге түскі үзілісті 13:45-те ұйымдастырсаңыз, асханада да, демалыс аймағында да бос орындар оңай табылады." }
+          ],
+          5: [
+            { badge: "5/5 · Керемет нетворкинг", text: "Қарым-қатынас деңгейіңіз жоғары! Бүгін студенттік кеңес бастамаларына қатысып, факультеттер арасындағы ортақ жобаларға жетекшілік етуге тамаша мүмкіндік бар." },
+            { badge: "5/5 · Ашық орта", text: "Позитивті көңіл-күйіңіз айналаға да жақсы әсер етуде — кешкі кампус клубының кездесуінде жаңа серіктестер таба аласыз." }
+          ]
+        },
+        staff: {
+          name: "Қызметкерлермен қарым-қатынас",
+          1: [
+            { badge: "1/5 · Кезексіз онлайн сервис", text: "Қызмет көрсету көңіліңізден шықпаса, анықтамалар мен өтініштерді кезексіз онлайн портал арқылы 2 минутта рәсімдеңіз, ал шұғыл сұрақтар бойынша 105-кабинеттегі аға кеңесшіге тікелей жүгініңіз." },
+            { badge: "1/5 · Жылдам шешім", text: "Құжаттар бойынша кідіріс болса, Студенттерге қызмет көрсету орталығының таңғы 09:30–11:00 аралығындағы терезесіне барыңыз — бұл уақытта кезек болмайды." }
+          ],
+          2: [
+            { badge: "2/5 · Тиімді уақыт терезесі", text: "Қызметкерлер ең бос болатын уақыт — таңғы 10:00–11:30 және түстен кейін 15:00–16:30. Осы аралықта кез келген сұрағыңызға асықпай толық жауап ала аласыз." },
+            { badge: "2/5 · Алдын ала жазылу", text: "Деканат немесе тіркеу бөліміне барар алдында ішкі чат-бот арқылы қажетті құжаттар тізімін тексеріп алсаңыз, екінші рет барудың қажеті болмайды." }
+          ],
+          3: [
+            { badge: "3/5 · Жылдам кеңес алу", text: "Оқу және академиялық сұрақтар бойынша эдвайзеріңізге 14:00–16:00 аралығында жолыққан ыңғайлы, себебі түске дейін сабақ кестесіне байланысты өтініштер көп болады." },
+            { badge: "3/5 · Цифрлық көмекші", text: "Стандартты анықтамаларды (оқу орнынан анықтама, транскрипт) ғимарат ішіндегі өзіне-өзі қызмет көрсету терминалынан 30 секундта басып шығаруға болады." }
+          ],
+          4: [
+            { badge: "4/5 · Сапалы қолдау", text: "Қызметкерлермен байланыс жақсы деңгейде! Академиялық ұтқырлық немесе тағылымдама бағдарламалары бойынша кеңес алғыңыз келсе, Мансап орталығына (212-бөлме) бас сұғыңыз." },
+            { badge: "4/5 · Ашық есіктер", text: "Қызмет көрсету сапасы тұрақты — кез келген ұсынысыңызды тікелей эдвайзеріңіз арқылы жылдам іске асыруға болады." }
+          ],
+          5: [
+            { badge: "5/5 · Үздік сервис", text: "Қызметкерлердің қолдауы жоғары бағаланды! Университет жобалары мен гранттық бағдарламаларға өтінім беру үшін Мансап және ғылым бөлімінің кеңесшілерімен дәл қазір байланысуға болады." },
+            { badge: "5/5 · Толық қолдау", text: "Сіздің оң бағаңыз қызметкерлерге де үлкен шабыт береді. Жаңа студенттік бастамалар бойынша әкімшіліктен қолдау алуға ең қолайлы кезең." }
+          ]
+        },
+        food: {
+          name: "Асханадағы тамақ",
+          1: [
+            { badge: "1/5 · Жылдам балама нүкте", text: "Асханадағы тағам немесе кезек мүлде ұнамаса, 1-қабаттағы кофе-бұрыштан жаңа дайындалған сэндвич, салат және ыстық сусындарды кезексіз алуға болады, сондай-ақ негізгі асханада 12:00-де ыстық тағамдардың жаңа легі шығады." },
+            { badge: "1/5 · Кезексіз уақыт", text: "Түскі үзілісте (13:00–13:45) тағам таусылып, кезек көбейеді. Ең дәмді әрі жаңа піскен мәзір үшін 11:45–12:20 аралығында барған дұрыс." }
+          ],
+          2: [
+            { badge: "2/5 · Ыңғайлы түстену уақыты", text: "13:00-дегі қарбаластан қашу үшін түскі асты 12:15-ке дейін немесе 13:50-ден кейін жоспарлаңыз — бұл уақытта үстелдер бос әрі қызмет көрсету жылдам." },
+            { badge: "2/5 · Жеңіл әрі пайдалы мәзір", text: "Егер негізгі асхана ауыр көрінсе, 2-қабаттағы фитнес-бардан жеңіл боулдар мен табиғи шырындарды таңдауға болады." }
+          ],
+          3: [
+            { badge: "3/5 · Мәзірді тиімді таңдау", text: "Асханада күн сайын 12:30-да комбо-түскі ас мәзірі жаңартылады — ол бөлек тағамдарға қарағанда 20% тиімді әрі тез беріледі." },
+            { badge: "3/5 · Үзілісті жоспарлау", text: "Сабақ біткен бойда емес, 10 минуттан кейін барсаңыз, кассадағы кезек екі есе азаяды." }
+          ],
+          4: [
+            { badge: "4/5 · Жақсы дәм мен қызмет", text: "Асхана көңіліңізден шыққанына қуаныштымыз! Таңғы 08:30–10:00 аралығында жаңа піскен бәліштер мен ботқа мәзірі ерекше дәмді болады." },
+            { badge: "4/5 · Түстен кейінгі сергіту", text: "Сағат 15:30-дан кейін кофе-бұрышта десерттер мен сусындарға арнайы кешкі ұсыныстар болады." }
+          ],
+          5: [
+            { badge: "5/5 · Керемет ас мәзірі", text: "Тағам сапасы жоғары бағаланды! Достарыңызбен бірге 14:00-дегі тыныш уақытта отырып, аспаздардың арнайы комбо-мәзірін тамашалауға болады." },
+            { badge: "5/5 · Жоғары сапа", text: "Асхана командасына тамаша баға! Таңғы ас пен түскі ас арасындағы жеңіл тіскебасарлар 11:00-де жаңартылады." }
+          ]
+        },
+        gym: {
+          name: "Спорт залы",
+          1: [
+            { badge: "1/5 · Бос болатын нақты уақыт", text: "Спорт залы толып кеткендіктен немесе орын жетпегендіктен ұнамаса, сейсенбі және бейсенбі күндері сағат 08:30–10:30 және 14:00–16:15 аралығында келіңіз — бұл уақытта тренажерлердің 70%-ы бос болады." },
+            { badge: "1/5 · Демалыс күндерінің кестесі", text: "Кешкі 17:30–20:30 ең қарбалас уақыт. Сенбі күні таңғы 10:00–13:00 аралығында залда кезек мүлде болмайды, еркін жаттығуға өте ыңғайлы." }
+          ],
+          2: [
+            { badge: "2/5 · Аптаның ең бос күндері", text: "Дүйсенбі мен сәрсенбі кешкісін адам көп жиналады. Оның орнына сейсенбі, бейсенбі немесе жұма күндері сағат 14:30–16:30 аралығын таңдасаңыз, киім ауыстыру бөлмесі де, зал да кең болады." },
+            { badge: "2/5 · Таңғы жаттығу терезесі", text: "Сабақ алдында 09:00–10:30 аралығында жаттығу жасау әлдеқайда жайлы — душ кабиналары мен құралдар толық бос тұрады." }
+          ],
+          3: [
+            { badge: "3/5 · Жаттығуды оңтайландыру", text: "Залдағы жаттығуыңызды 45 минуттық айналмалы (circuit) форматқа ауыстырсаңыз, кезек күтпей барлық бұлшықет топтарын шынықтырып үлгересіз. Ең тиімді уақыт — 15:00." },
+            { badge: "3/5 · Қосымша аймақ", text: "Негізгі залда адам көбейгенде, кіші созылу (stretching) және кардио аймағын пайдалануға болады — онда әрдайым бос орын табылады." }
+          ],
+          4: [
+            { badge: "4/5 · Жақсы жаттығу ырғағы", text: "Спорт залы ұнағаны қуантады! Сейсенбі және бейсенбі күндері сағат 16:30-да өтетін топтық функционалдық жаттығуларға тегін қосылуға болады." },
+            { badge: "4/5 · Тұрақты форма", text: "Жаттығудан кейін 1-қабаттағы фитнес-бардан ақуызды сусын немесе су алып, күшіңізді тез қалпына келтіре аласыз." }
+          ],
+          5: [
+            { badge: "5/5 · Үздік спорттық энергия", text: "Спорт залы жоғары деңгейде бағаланды! Университеттің ішкі спартакиадасы мен үстел теннисі, баскетбол секцияларына жазылып, өз шеберлігіңізді сынай аласыз." },
+            { badge: "5/5 · Чемпиондық қарқын", text: "Керемет нәтиже! Жұма күні сағат 17:00-де өтетін ашық студенттік турнирлерге қатысуға шақырамыз." }
+          ]
+        },
+        library: {
+          name: "Кітапхана",
+          1: [
+            { badge: "1/5 · 100% тыныштық аймағы", text: "Негізгі зал шулы немесе орын жоқ болса, кітапхананың 2-қабатындағы дыбыс оқшауланған жеке оқу кабинкаларын (Silent Pods) пайдаланыңыз — онда толық тыныштық және жеке розетка бар." },
+            { badge: "1/5 · Балама оқу залы", text: "Түскі 13:00–15:00 аралығында негізгі кітапхана толып кетеді. Бұл уақытта 3-қабаттағы электрондық ресурстар залына барыңыз — онда орын әрдайым бар." }
+          ],
+          2: [
+            { badge: "2/5 · Розеткасы бар бос орындар", text: "Үстелдердің терезе жақ қатарында әр орынға жеке розетка орнатылған. Орын табу үшін сағат 11:30-ға дейін немесе 16:30-дан кейін келген өте ыңғайлы." },
+            { badge: "2/5 · Тұрақты Wi-Fi аймағы", text: "Егер интернет жылдамдығы баяуласа, кітапхананың солтүстік қанатындағы (роутерге жақын) оқу үстелдеріне ауысып отырыңыз." }
+          ],
+          3: [
+            { badge: "3/5 · Оқу тиімділігін арттыру", text: "Кітапханадағы оқу уақытын 50 минут оқу + 10 минут демалыс әдісімен өткізіңіз. Ал сирек оқулықтарды кітапханашыдан алдын ала брондап қоюға болады." },
+            { badge: "3/5 · Топтық бөлмелер", text: "Достарыңызбен бірге дайындалу үшін кітапхана ішіндегі шыны келіссөз бөлмелерін 1 сағатқа тегін алуға болады." }
+          ],
+          4: [
+            { badge: "4/5 · Өнімді оқу ортасы", text: "Кітапхана сізге жайлы болғанына қуаныштымыз! Кешкі 17:00–20:00 аралығында мұнда ерекше тыныш әрі шабытты атмосфера орнайды." },
+            { badge: "4/5 · Цифрлық қорлар", text: "Кітапхананың онлайн дерекқорлары (Scopus, Springer) арқылы курстық және дипломдық жұмыстарға арналған ғылыми мақалаларды тегін жүктей аласыз." }
+          ],
+          5: [
+            { badge: "5/5 · Идеал оқу кеңістігі", text: "Кітапханаға ең жоғары баға бердіңіз! Апта сайын бейсенбі күні сағат 16:00-де өтетін оқырмандар клубы мен ғылыми семинарларға қатысып, біліміңізді одан әрі кеңейте аласыз." },
+            { badge: "5/5 · Шабытты орта", text: "Керемет таңдау! Таңғы 09:00–11:00 аралығындағы тыныш сағаттарда күрделі жобаларды ең жоғары жылдамдықпен орындауға болады." }
+          ]
+        }
+      };
+
+      // Жалпы орташа баға диапазонына қарай басты тақырып пен қорытынды
+      function getOverallTierHeadline(avgScore, lowestCat, highestCat) {
+        if (avgScore <= 1.9) {
+          return {
+            pill: `Орташа ${avgScore.toFixed(1)} · Шұғыл қолдау`,
+            title: "Бүгінгі күніңізді жеңілдететін арнайы баламалар",
+            summary: `Бүгін бірнеше аймақ (${lowestCat.name}) көңіліңізден шықпағанын байқадық. Төменде кезексіз уақыттар мен тыныш орындардың нақты тізімі берілген.`
+          };
+        }
+        if (avgScore <= 2.7) {
+          return {
+            pill: `Орташа ${avgScore.toFixed(1)} · Ыңғайлы уақыттар`,
+            title: "Қарбаластан қашып, жайлы уақытты таңдау жоспары",
+            summary: `Әсіресе «${lowestCat.name}» бойынша тәжірибені жақсарту үшін кампустың ең бос сағаттары мен жылдам сервистерін қолданыңыз.`
+          };
+        }
+        if (avgScore <= 3.5) {
+          return {
+            pill: `Орташа ${avgScore.toFixed(1)} · Тиімді оңтайландыру`,
+            title: "Күнделікті тәжірибені 5.0-ге жеткізу кеңестері",
+            summary: `Жалпы ырғағыңыз қалыпты. «${lowestCat.name}» бағытындағы шағын өзгерістер бүгінгі күніңізді әлдеқайда жайлы етеді.`
+          };
+        }
+        if (avgScore <= 4.3) {
+          return {
+            pill: `Орташа ${avgScore.toFixed(1)} · Жақсы теңгерім`,
+            title: "Өнімділікті арттыратын кампус мүмкіндіктері",
+            summary: `«${highestCat.name}» бойынша әсеріңіз өте жақсы! Төмендегі кеңестер арқылы қалған аймақтарды да барынша тиімді пайдалана аласыз.`
+          };
+        }
+        return {
+          pill: `Орташа ${avgScore.toFixed(1)} · Жоғары ырғақ`,
+          title: "Бүгін кампустағы ең сәтті әрі сергек күндердің бірі!",
+          summary: `Барлық дерлік бағыттар («${highestCat.name}» бастап) жоғары бағаланды. Осы энергияны жаңа жобалар мен студенттік белсенділікке бағыттаңыз.`
+        };
+      }
+
+      // Барлық 6 санаттың нақты бағаларына және пікірге негізделген динамикалық AI кеңес құрастырушы
+      function generateHelpfulServiceAdvice(scores, combinedText, variant = 0) {
+        const text = (combinedText || "").toLowerCase();
+        const avg = calcSessionAverage();
+
+        const catKeys = ["emotion", "people", "staff", "food", "gym", "library"];
+        const ranked = catKeys.map((k, idx) => ({
+          key: k,
+          index: idx,
+          score: typeof scores[k] === "number" ? scores[k] : 4,
+          name: CATEGORY_SERVICE_MATRIX[k].name
+        }));
+
+        // Ең төмен бағаланған және ең жоғары бағаланған санаттарды табу
+        const sortedAsc = ranked.slice().sort((a, b) => a.score - b.score || a.index - b.index);
+        const sortedDesc = ranked.slice().sort((a, b) => b.score - a.score || a.index - b.index);
+
+        const lowest = sortedAsc[0];
+        const secondLowest = sortedAsc[1];
+        const highest = sortedDesc[0];
+
+        const tier = getOverallTierHeadline(avg, lowest, highest);
+
+        // Таңдауға алынатын 3 негізгі карточка (ең төмен 2 санат + ең жоғары немесе пікірге қатысты санат)
+        const chosenKeys = [];
+        const addUniqueKey = (k) => {
+          if (k && !chosenKeys.includes(k)) chosenKeys.push(k);
+        };
+
+        // Егер пайдаланушы пікір жазса, сол тақырыпты бірінші орынға шығару
+        if (text.includes("зал") || text.includes("спорт")) addUniqueKey("gym");
+        if (text.includes("асхана") || text.includes("тамақ") || text.includes("кофе")) addUniqueKey("food");
+        if (text.includes("кітапхана") || text.includes("орын") || text.includes("розетка") || text.includes("wi-fi")) addUniqueKey("library");
+        if (text.includes("қызметкер") || text.includes("деканат") || text.includes("анықтама")) addUniqueKey("staff");
+
+        addUniqueKey(lowest.key);
+        addUniqueKey(secondLowest.key);
+        addUniqueKey(highest.key);
+
+        const cards = chosenKeys.slice(0, 3).map((k, i) => {
+          const scoreVal = typeof scores[k] === "number" ? scores[k] : 4;
+          const pool = CATEGORY_SERVICE_MATRIX[k][scoreVal] || CATEGORY_SERVICE_MATRIX[k][3];
+          const picked = pool[(variant + i) % pool.length];
+          return {
+            categoryName: CATEGORY_SERVICE_MATRIX[k].name,
+            score: scoreVal,
+            badge: picked.badge,
+            text: picked.text
+          };
+        });
+
+        let customNoteBanner = "";
+        if (combinedText && combinedText.trim().length > 0) {
+          customNoteBanner = `Сіздің «${combinedText.trim()}» жазбаңыз ескерілді. `;
+        }
+
+        return {
+          pill: tier.pill,
+          title: tier.title,
+          body: customNoteBanner + tier.summary,
+          cards
+        };
+      }
+
+      function renderCategoryAdviceCards(cards) {
+        const container = document.getElementById("ai-category-cards");
+        if (!container) return;
+        container.innerHTML = "";
+
+        cards.forEach((item) => {
+          const isLow = item.score <= 2;
+          const isHigh = item.score >= 4;
+          const badgeClasses = isLow
+            ? "bg-orange-50 text-coralOrange border-orange-200/80"
+            : isHigh
+              ? "bg-emerald-50 text-emerald-700 border-emerald-200/80"
+              : "bg-blue-50 text-googleBlue border-blue-200/80";
+
+          const card = document.createElement("div");
+          card.className = "p-3.5 rounded-2xl bg-white/95 border border-slate-200/80 space-y-1.5";
+          card.innerHTML = `
+            <div class="flex items-center justify-between gap-2">
+              <span class="font-display font-bold text-xs sm:text-sm text-graphite">${item.categoryName}</span>
+              <span class="px-2 py-0.5 rounded-full border text-[11px] font-bold ${badgeClasses}">${item.badge}</span>
+            </div>
+            <p class="text-xs sm:text-[14px] text-slate-700 leading-relaxed">${item.text}</p>
+          `;
+          container.appendChild(card);
+        });
+      }
+
+      async function enhanceAdviceWithAI(scores, combinedText) {
+        const localPlan = generateHelpfulServiceAdvice(scores, combinedText, tipVariantIndex);
+        document.getElementById("ai-focus-pill").textContent = localPlan.pill;
+        document.getElementById("ai-advice-title").textContent = localPlan.title;
+        document.getElementById("ai-advice-body").textContent = localPlan.body;
+        renderCategoryAdviceCards(localPlan.cards);
+
+        const apiKey = "";
+        if (!apiKey) return;
+
+        try {
+          const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent?key=${apiKey}`;
+          const prompt = `Сен Narxoz университетінің EmoTap AI сервис көмекшісісің. Бизнес немесе табыс туралы мүлде айтпа. Тек студентке пайдалы, жылы әрі практикалық кеңес бер.
+Әр санаттың нақты бағасына (1-ден 5-ке дейін) сәйкес әртүрлі жауап құрастыр:
+- Көңіл-күй: ${scores.emotion}/5
+- Адамдармен қарым-қатынас: ${scores.people}/5
+- Қызметкерлермен қарым-қатынас: ${scores.staff}/5
+- Асхана тамағы: ${scores.food}/5
+- Спорт залы: ${scores.gym}/5
+- Кітапхана: ${scores.library}/5
+Қосымша пікір: ${combinedText || "жоқ"}.
+Нұсқа индексі: ${tipVariantIndex}.
+Қазақ тілінде JSON қайтар: {"pill": "қысқа статус", "title": "негізгі кеңес атауы", "body": "2 сөйлем қорытынды", "tips": [{"category": "санат атауы", "badge": "баға статусы", "text": "нақты уақыт пен орын көрсетілген пайдалы кеңес"}]}.`;
+
+          const res = await fetch(url, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              contents: [{ parts: [{ text: prompt }] }],
+              generationConfig: {
+                responseMimeType: "application/json",
+                responseSchema: {
+                  type: "OBJECT",
+                  properties: {
+                    pill: { type: "STRING" },
+                    title: { type: "STRING" },
+                    body: { type: "STRING" },
+                    tips: {
+                      type: "ARRAY",
+                      items: {
+                        type: "OBJECT",
+                        properties: {
+                          category: { type: "STRING" },
+                          badge: { type: "STRING" },
+                          text: { type: "STRING" }
+                        },
+                        required: ["category", "badge", "text"]
+                      }
+                    }
+                  },
+                  required: ["pill", "title", "body", "tips"]
+                }
+              }
+            })
+          });
+          if (!res.ok) return;
+          const data = await res.json();
+          const raw = data?.candidates?.[0]?.content?.parts?.[0]?.text;
+          if (!raw) return;
+          const parsed = JSON.parse(raw);
+          if (parsed.pill) document.getElementById("ai-focus-pill").textContent = parsed.pill;
+          if (parsed.title) document.getElementById("ai-advice-title").textContent = parsed.title;
+          if (parsed.body) document.getElementById("ai-advice-body").textContent = parsed.body;
+          if (Array.isArray(parsed.tips) && parsed.tips.length > 0) {
+            renderCategoryAdviceCards(
+              parsed.tips.slice(0, 3).map((t, i) => ({
+                categoryName: t.category,
+                score: localPlan.cards[i] ? localPlan.cards[i].score : 3,
+                badge: t.badge,
+                text: t.text
+              }))
+            );
+          }
+        } catch (_) {}
+      }
+
+      function calcSessionAverage() {
+        const vals = Object.values(answers).filter((v) => typeof v === "number");
+        if (!vals.length) return 4.0;
+        const sum = vals.reduce((a, b) => a + b, 0);
+        return Number((sum / vals.length).toFixed(1));
+      }
+
+      function renderWizardStep() {
+        const q = QUESTIONS[currentStep];
+        const wizardEl = document.getElementById("wizard-stage");
+        const resultsEl = document.getElementById("results-stage");
+
+        resultsEl.classList.add("hidden");
+        wizardEl.classList.remove("hidden");
+        document.getElementById("progress-track").classList.remove("hidden");
+
+        const pct = ((currentStep + 1) / QUESTIONS.length) * 100;
+        document.getElementById("step-pill").textContent = `${currentStep + 1} / ${QUESTIONS.length} қадам`;
+        document.getElementById("progress-fill").style.width = `${pct}%`;
+
+        document.getElementById("question-tag").textContent = q.tag;
+        document.getElementById("question-title").textContent = q.title;
+        document.getElementById("question-subtitle").textContent = q.subtitle;
+
+        const optBadge = document.getElementById("optional-badge");
+        const emotionList = document.getElementById("emotion-options-list");
+        const optionalArea = document.getElementById("optional-feedback-area");
+        const prevBtn = document.getElementById("prev-step-btn");
+        const returnBtn = document.getElementById("return-to-results-btn");
+
+        prevBtn.classList.toggle("hidden", currentStep === 0);
+        returnBtn.classList.toggle("hidden", !isEditingFromResults);
+
+        if (q.isOptional) {
+          optBadge.classList.remove("hidden");
+          emotionList.classList.add("hidden");
+          optionalArea.classList.remove("hidden");
+          document.getElementById("custom-feedback-input").value = customComment;
+        } else {
+          optBadge.classList.add("hidden");
+          emotionList.classList.remove("hidden");
+          optionalArea.classList.add("hidden");
+
+          const selectedVal = answers[q.id];
+          document.querySelectorAll(".emotion-btn").forEach((btn) => {
+            const score = Number(btn.dataset.score);
+            btn.classList.toggle("is-selected", score === selectedVal);
+          });
+        }
+
+        // Жұмсақ анимацияны қайта іске қосу
+        wizardEl.classList.remove("step-animate");
+        void wizardEl.offsetWidth;
+        wizardEl.classList.add("step-animate");
+      }
+
+      // Студентке нақты пайдалы сервис кеңесін құрастыру
+      function generateHelpfulServiceAdvice(scores, combinedText) {
+        const text = (combinedText || "").toLowerCase();
+
+        // Ең төмен бағаланған аймақты анықтау
+        const areas = [
+          { key: "gym", score: scores.gym ?? 5 },
+          { key: "food", score: scores.food ?? 5 },
+          { key: "library", score: scores.library ?? 5 },
+          { key: "staff", score: scores.staff ?? 5 },
+          { key: "people", score: scores.people ?? 5 },
+          { key: "emotion", score: scores.emotion ?? 5 }
+        ];
+        areas.sort((a, b) => a.score - b.score);
+        const lowest = areas[0];
+
+        if (text.includes("зал") || text.includes("спорт") || (lowest.key === "gym" && lowest.score <= 3)) {
+          return {
+            pill: "Спорт залы",
+            title: "Спорт залы бос болатын тиімді уақыттар",
+            body: "Спорт залы кешкі 17:30–20:00 аралығында әдетте толып қалады. Егер сізге бүгін орын жетпей немесе кезек көп болып ұнамаса, сейсенбі және бейсенбі күндері сағат 14:00–16:30 аралығында, сондай-ақ сенбі күні таңертең 10:00–12:30 кезінде зал әлдеқайда бос болады."
+          };
+        }
+
+        if (text.includes("асхана") || text.includes("тамақ") || text.includes("кезек") || (lowest.key === "food" && lowest.score <= 3)) {
+          return {
+            pill: "Асхана сервисі",
+            title: "Асханада кезексіз тамақтану уақыты",
+            body: "Үлкен үзілісте (13:00–13:45) асханада кезек көбейеді. Тағамдар жаңа піскен күйде әрі кезексіз болуы үшін 12:15-ке дейін немесе 13:50-ден кейін барған ыңғайлы. Сондай-ақ 1-қабаттағы кофе-бұрыштан жылдам жеңіл тағамдарды кезексіз алуға болады."
+          };
+        }
+
+        if (text.includes("кітапхана") || text.includes("орын") || text.includes("розетка") || text.includes("wi-fi") || (lowest.key === "library" && lowest.score <= 3)) {
+          return {
+            pill: "Кітапхана аймағы",
+            title: "Тыныш және розеткасы бар орындар",
+            body: "Түстен кейін негізгі залда орын тез толады. Тыныш дайындалу үшін кітапхананың жоғарғы қабатындағы оқу аймағын немесе дәліз соңындағы шағын коворкинг үстелдерін пайдаланыңыз — онда әр орынның жанында розетка мен тұрақты Wi-Fi бар."
+          };
+        }
+
+        if ((lowest.key === "staff" || lowest.key === "people" || lowest.key === "emotion") && lowest.score <= 3) {
+          return {
+            pill: "Қолдау және жайлылық",
+            title: "Күніңізді жеңілдетуге арналған кеңес",
+            body: "Кейде қарбалас күндерде шаршау сезіледі. Атриумдағы жұмсақ демалыс аймағында 15 минут үзіліс жасап, ыстық шай ішуге болады, ал құжаттар мен оқу сұрақтары бойынша Студенттерге қызмет көрсету орталығына (10:00–12:00 аралығында кезек аз) жүгінген ыңғайлы."
+          };
+        }
+
+        return {
+          pill: "Керемет ырғақ",
+          title: "Бүгінгі көңіл-күйіңіз бен күн тәртібіңіз тамаша!",
+          body: "Кампустағы барлық аймақтар сізге жайлы өткеніне қуаныштымыз. Ең тыныш оқу уақыты — таңғы 09:00–11:30 аралығы, ал спорт залы мен кітапхана апта ортасында сіз үшін ашық."
+        };
+      }
+
+      async function enhanceAdviceWithAI(scores, combinedText) {
+        const localTip = generateHelpfulServiceAdvice(scores, combinedText);
+        document.getElementById("ai-focus-pill").textContent = localTip.pill;
+        document.getElementById("ai-advice-title").textContent = localTip.title;
+        document.getElementById("ai-advice-body").textContent = localTip.body;
+
+        const apiKey = "";
+        if (!apiKey) return;
+
+        try {
+          const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent?key=${apiKey}`;
+          const prompt = `Сен Narxoz университетінің EmoTap AI сервис көмекшісісің. Бизнес немесе табыс туралы мүлде айтпа. Тек студентке пайдалы, жылы әрі практикалық кеңес бер (мысалы: спорт залы қай күндері/сағаттарда бос болады, асханада қашан кезек аз, кітапханада қай жерде розетка бар).
+Бағалар (1-5): көңіл-күй=${scores.emotion}, адамдар=${scores.people}, қызметкерлер=${scores.staff}, асхана=${scores.food}, спорт залы=${scores.gym}, кітапхана=${scores.library}.
+Пікір: ${combinedText || "жоқ"}.
+Қазақ тілінде JSON қайтар: {"pill": "қысқа тақырып", "title": "кеңес атауы", "body": "2-3 сөйлем нақты пайдалы кеңес"}.`;
+
+          const res = await fetch(url, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              contents: [{ parts: [{ text: prompt }] }],
+              generationConfig: {
+                responseMimeType: "application/json",
+                responseSchema: {
+                  type: "OBJECT",
+                  properties: {
+                    pill: { type: "STRING" },
+                    title: { type: "STRING" },
+                    body: { type: "STRING" }
+                  },
+                  required: ["pill", "title", "body"]
+                }
+              }
+            })
+          });
+          if (!res.ok) return;
+          const data = await res.json();
+          const raw = data?.candidates?.[0]?.content?.parts?.[0]?.text;
+          if (!raw) return;
+          const parsed = JSON.parse(raw);
+          if (parsed.pill) document.getElementById("ai-focus-pill").textContent = parsed.pill;
+          if (parsed.title) document.getElementById("ai-advice-title").textContent = parsed.title;
+          if (parsed.body) document.getElementById("ai-advice-body").textContent = parsed.body;
+        } catch (_) {}
+      }
+
+      function persistAndShowResults() {
+        const sessionAvg = calcSessionAverage();
+
+        if (currentSubmissionId) {
+          const existing = historyRecords.find((r) => r.id === currentSubmissionId);
+          if (existing) {
+            existing.avg = sessionAvg;
+            existing.scores = { ...answers };
+          }
+        } else {
+          currentSubmissionId = "rec-" + Date.now();
+          historyRecords.push({
+            id: currentSubmissionId,
+            date: todayKey,
+            avg: sessionAvg,
+            scores: { ...answers }
+          });
+        }
+        saveHistory();
+
+        const todayItems = historyRecords.filter((r) => r.date === todayKey);
+        const todayAvg = todayItems.length
+          ? (todayItems.reduce((sum, r) => sum + Number(r.avg || 0), 0) / todayItems.length).toFixed(1)
+          : sessionAvg.toFixed(1);
+
+        const overallAvg = historyRecords.length
+          ? (historyRecords.reduce((sum, r) => sum + Number(r.avg || 0), 0) / historyRecords.length).toFixed(1)
+          : sessionAvg.toFixed(1);
+
+        document.getElementById("today-avg-score").textContent = todayAvg;
+        document.getElementById("today-count-text").textContent = `Бүгін ${todayItems.length} баға`;
+        document.getElementById("overall-avg-score").textContent = overallAvg;
+        document.getElementById("overall-count-text").textContent = `Барлығы ${historyRecords.length} баға`;
+
+        // 6 сұрақтың әрқайсысын "Өзгерту" батырмасымен шығару
+        const breakdownEl = document.getElementById("category-breakdown-list");
+        breakdownEl.innerHTML = "";
+
+        const categoryDefs = [
+          { key: "emotion", name: "Көңіл-күй", stepIndex: 0 },
+          { key: "people", name: "Адамдармен қарым-қатынас", stepIndex: 1 },
+          { key: "staff", name: "Қызметкерлермен қарым-қатынас", stepIndex: 2 },
+          { key: "food", name: "Асханадағы тамақ", stepIndex: 3 },
+          { key: "gym", name: "Спорт залы", stepIndex: 4 },
+          { key: "library", name: "Кітапхана", stepIndex: 5 }
+        ];
+
+        categoryDefs.forEach((cat) => {
+          const val = answers[cat.key] || 4;
+          const meta = EMOJI_META[val] || { emoji: "🙂", label: "Жақсы" };
+
+          const row = document.createElement("div");
+          row.className = "flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-2xl bg-white border border-slate-200/80";
+          row.innerHTML = `
+            <div class="flex items-center gap-2.5 min-w-0">
+              <span class="text-xl shrink-0">${meta.emoji}</span>
+              <div class="truncate">
+                <div class="text-xs sm:text-sm font-bold text-graphite truncate">${cat.name}</div>
+                <div class="text-xs text-slate-500">${meta.label} (${val}/5)</div>
+              </div>
+            </div>
+            <button
+              type="button"
+              class="shrink-0 px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-blue-50 text-graphite hover:text-googleBlue font-display font-bold text-xs transition-all cursor-pointer"
+            >
+              Өзгерту
+            </button>
+          `;
+
+          row.querySelector("button").addEventListener("click", () => {
+            isEditingFromResults = true;
+            currentStep = cat.stepIndex;
+            renderWizardStep();
+          });
+
+          breakdownEl.appendChild(row);
+        });
+
+        const combinedComment = [
+          Array.from(selectedPills).join(", "),
+          customComment.trim()
+        ].filter(Boolean).join(" — ");
+
+        enhanceAdviceWithAI(answers, combinedComment);
+
+        document.getElementById("wizard-stage").classList.add("hidden");
+        document.getElementById("progress-track").classList.add("hidden");
+        document.getElementById("step-pill").textContent = "Дайын ✓";
+
+        const resultsEl = document.getElementById("results-stage");
+        resultsEl.classList.remove("hidden");
+        resultsEl.classList.remove("step-animate");
+        void resultsEl.offsetWidth;
+        resultsEl.classList.add("step-animate");
+      }
+
+      function bindEvents() {
+        // Эмоция таңдағанда бірден келесі бетке жұмсақ өту
+        document.querySelectorAll(".emotion-btn").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            const q = QUESTIONS[currentStep];
+            if (!q || q.isOptional) return;
+
+            const score = Number(btn.dataset.score);
+            answers[q.id] = score;
+
+            document.querySelectorAll(".emotion-btn").forEach((b) => b.classList.remove("is-selected"));
+            btn.classList.add("is-selected");
+
+            setTimeout(() => {
+              if (isEditingFromResults) {
+                isEditingFromResults = false;
+                persistAndShowResults();
+              } else if (currentStep < QUESTIONS.length - 1) {
+                currentStep++;
+                renderWizardStep();
+              }
+            }, 190);
+          });
+        });
+
+        // 7-қадам пиллдері
+        document.querySelectorAll(".quick-pill").forEach((pill) => {
+          pill.addEventListener("click", () => {
+            const val = pill.dataset.pill;
+            if (selectedPills.has(val)) {
+              selectedPills.delete(val);
+              pill.classList.remove("active");
+            } else {
+              selectedPills.add(val);
+              pill.classList.add("active");
+            }
+          });
+        });
+
+        document.getElementById("custom-feedback-input").addEventListener("input", (e) => {
+          customComment = e.target.value;
+        });
+
+        document.getElementById("prev-step-btn").addEventListener("click", () => {
+          if (currentStep > 0) {
+            currentStep--;
+            renderWizardStep();
+          }
+        });
+
+        document.getElementById("return-to-results-btn").addEventListener("click", () => {
+          isEditingFromResults = false;
+          persistAndShowResults();
+        });
+
+        document.getElementById("submit-results-btn").addEventListener("click", () => {
+          customComment = document.getElementById("custom-feedback-input").value;
+          isEditingFromResults = false;
+          persistAndShowResults();
+        });
+
+        document.getElementById("skip-optional-btn").addEventListener("click", () => {
+          isEditingFromResults = false;
+          persistAndShowResults();
+        });
+
+        document.getElementById("restart-checkin-btn").addEventListener("click", () => {
+          answers = {
+            emotion: null,
+            people: null,
+            staff: null,
+            food: null,
+            gym: null,
+            library: null
+          };
+          selectedPills.clear();
+          customComment = "";
+          currentSubmissionId = null;
+          isEditingFromResults = false;
+          tipVariantIndex = 0;
+          currentStep = 0;
+          document.querySelectorAll(".quick-pill").forEach((p) => p.classList.remove("active"));
+          document.getElementById("custom-feedback-input").value = "";
+          renderWizardStep();
+        });
+
+        document.getElementById("refresh-ai-tip-btn").addEventListener("click", () => {
+          tipVariantIndex += 1;
+          const combinedComment = [
+            Array.from(selectedPills).join(", "),
+            customComment.trim()
+          ].filter(Boolean).join(" — ");
+          enhanceAdviceWithAI(answers, combinedComment);
+        });
+      }
+
+      window.addEventListener("DOMContentLoaded", () => {
+        bindEvents();
+        renderWizardStep();
+
+        // 2.5 секундтан кейін кіріспе логотип экранын жұмсақ жабу
+        const splash = document.getElementById("splash-screen");
+        setTimeout(() => {
+          splash.style.opacity = "0";
+          splash.style.pointerEvents = "none";
+          setTimeout(() => {
+            splash.style.display = "none";
+          }, 500);
+        }, 2500);
+      });
+    })();
+  </script>
+</body>
+</html>
